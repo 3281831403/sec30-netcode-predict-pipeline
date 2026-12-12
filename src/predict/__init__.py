@@ -6,7 +6,8 @@ exposes the stages for callers that keep state between batches.
 
 from __future__ import annotations
 
-from . import cache, index, ingest, pipeline, query, report
+from . import cache, codec, index, ingest, pipeline, query, report
 from .pipeline import Pipeline, run
 
-__all__ = ["Pipeline", "run", "cache", "index", "ingest", "pipeline", "query", "report"]
+__all__ = ["Pipeline", "run", "cache", "codec", "index", "ingest", "pipeline",
+           "query", "report"]

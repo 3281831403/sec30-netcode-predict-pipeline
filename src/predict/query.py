@@ -1,7 +1,9 @@
 """Probe answering: turn canonical probes into counted answers.
 
-Every probe is looked up in the counters as it arrives and answered on the
-spot.
+Answers come from the counters, through the bounded store.  Each answer is
+built from a copy of the cell it read, so answering one probe can never
+disturb the state another probe sees.  Warm answers cost the store lookup;
+only a miss reaches the counters.
 """
 
 from __future__ import annotations
@@ -10,17 +12,25 @@ from .ingest import bump
 
 
 def answer(index, cache, request, meter=None):
-    """Answer one canonical probe from the counters."""
-    kind = request.get("facet")
-    value = request.get("key")
-    bump(meter, "query_ops")
-    bump(meter, "index_reads")
-    stat = index.examine(kind, value, meter)
-    want = request.get("want")
-    if not isinstance(want, int) or isinstance(want, bool):
-        want = 1
-    return {"rid": request.get("rid"), "total": int(stat["n"]),
-            "head": list(stat["top"][:want])}
+    """Answer one canonical probe."""
+    facet = request["facet"]
+    key = request["key"]
+    want = int(request["want"])
+
+    def read():
+        return index.examine(facet, key, meter)
+
+    hit = cache.lookup(facet, key, meter) if cache is not None else None
+    if hit is None:
+        bump(meter, "query_ops")
+        stat = read()
+        if cache is not None:
+            cache.store(facet, key, stat, meter)
+    else:
+        stat = {"n": hit["n"], "top": list(hit["top"])}
+    bump(meter, "replies")
+    return {"rid": request["rid"], "total": int(stat["n"]),
+            "head": [str(identifier) for identifier in stat["top"][:want]]}
 
 
 def answer_all(index, cache, requests, meter=None):
